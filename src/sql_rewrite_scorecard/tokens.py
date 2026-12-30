@@ -46,21 +46,7 @@ NON_ALIAS_KEYWORDS = (
     FROM_STOP_KEYWORDS | JOIN_START_KEYWORDS | frozenset({"ON", "USING", "SET", "INTO", "FOR", "FETCH", "OFFSET"})
 )
 LHS_BOUNDARY_WORDS = frozenset(
-    {
-        "WHERE",
-        "AND",
-        "OR",
-        "NOT",
-        "ON",
-        "HAVING",
-        "WHEN",
-        "THEN",
-        "ELSE",
-        "CASE",
-        "SELECT",
-        "DISTINCT",
-        "ALL",
-    }
+    {"WHERE", "AND", "OR", "NOT", "ON", "HAVING", "WHEN", "THEN", "ELSE", "CASE", "SELECT", "DISTINCT", "ALL"}
 )
 LITERAL_KEYWORDS = frozenset({"NULL", "TRUE", "FALSE", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP"})
 CLAUSE_STOP_KEYWORDS = frozenset(
@@ -298,6 +284,18 @@ def extract_clause_slices(tokens: list[Token], target_keywords: frozenset[str]) 
     return clauses
 
 
+def is_from_clause(tokens: list[Token], pos: int) -> bool:
+    """Exclude the FROM in IS [NOT] DISTINCT FROM, but allow a DISTINCT alias."""
+    if not is_word(tokens, pos, "FROM"):
+        return False
+    if pos < 2 or not is_word(tokens, pos - 1, "DISTINCT"):
+        return True
+    return not (
+        is_word(tokens, pos - 2, "IS")
+        or (pos >= 3 and is_word(tokens, pos - 2, "NOT") and is_word(tokens, pos - 3, "IS"))
+    )
+
+
 def runs_before_grouping(tokens: list[Token], idx: int) -> bool:
     """Return True if position idx of a SELECT lies in FROM or WHERE, where no total row exists yet."""
     depth = 0
@@ -307,7 +305,7 @@ def runs_before_grouping(tokens: list[Token], idx: int) -> bool:
             depth += 1
         elif is_punct(tokens, pos, ")"):
             depth -= 1
-        elif depth == 0 and is_word(tokens, pos, "FROM"):
+        elif depth == 0 and is_from_clause(tokens, pos):
             seen_from = True
         elif depth == 0 and is_word(tokens, pos, "GROUP"):
             return False

@@ -529,16 +529,14 @@ def _parse_is_distinct_predicate(
     if idx == 0 or idx == len(unwrapped) - 1:
         return None
 
-    if is_word(unwrapped, idx + 1, "NOT"):
-        if idx + 2 >= len(unwrapped):
-            return None
-        lhs = unwrapped[:idx]
-        rhs = unwrapped[idx + 2 :]
-        op = "IS NOT"
-    else:
-        lhs = unwrapped[:idx]
-        rhs = unwrapped[idx + 1 :]
-        op = "IS"
+    negated = is_word(unwrapped, idx + 1, "NOT")
+    rhs_start = idx + (2 if negated else 1)
+    op = "IS NOT" if negated else "IS"
+    if is_word(unwrapped, rhs_start, "DISTINCT") and is_word(unwrapped, rhs_start + 1, "FROM"):
+        op += " DISTINCT FROM"
+        rhs_start += 2
+    lhs = unwrapped[:idx]
+    rhs = unwrapped[rhs_start:]
     if not lhs or not rhs:
         return None
     if len(rhs) == 1 and is_word(rhs, 0, "NULL", "TRUE", "FALSE", "UNKNOWN"):
@@ -558,7 +556,7 @@ def check_rule15_is_distinct_from(
     line: int,
     stmt_sql: str,
 ) -> list[QueryFinding]:
-    """Check Rule 15: SQLite IS/IS NOT null-safe comparison rewrites."""
+    """Check Rule 15: standard and SQLite null-safe comparison rewrites."""
     findings: list[QueryFinding] = []
     for atom in collect_atomic_predicates(where_tokens):
         parsed = _parse_is_distinct_predicate(atom)
@@ -595,7 +593,7 @@ def check_rule15_is_distinct_from(
                 block_reasons.append(f"{info.label} can be null-extended by an outer join")
 
         lhs_label, rhs_label = operand_labels
-        if op == "IS NOT":
+        if op in ("IS NOT", "IS DISTINCT FROM"):
             rewrite = f"{lhs_label} <> {rhs_label}"
         else:
             rewrite = f"{lhs_label} = {rhs_label}"

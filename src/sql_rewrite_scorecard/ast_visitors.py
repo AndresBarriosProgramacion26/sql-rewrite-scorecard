@@ -23,6 +23,7 @@ from sql_rewrite_scorecard.tokens import (
     FROM_STOP_KEYWORDS,
     NON_ALIAS_KEYWORDS,
     find_matching_paren,
+    is_from_clause,
     is_punct,
     is_subquery_tokens,
     is_word,
@@ -398,7 +399,7 @@ def analyze_query_tokens(
             depth = max(0, depth - 1)
             pos += 1
             continue
-        if depth == 0 and is_word(tokens, pos, "FROM"):
+        if depth == 0 and is_from_clause(tokens, pos):
             from_node, pos = parse_from_clause(tokens, pos + 1, end, ctes, not_in_subqueries)
             sources.update(from_node.sources)
             null_extended.update(from_node.null_extended)
